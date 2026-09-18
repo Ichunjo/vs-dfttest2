@@ -975,7 +975,7 @@ VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI* vspapi) {
         "RDFT",
         "data:float[];"
         "shape:int[];",
-        "window_freq:float[];",
+        "ret:float[];",
         RDFT,
         nullptr,
         plugin

@@ -333,7 +333,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
         "RDFT",
         "data:float[];"
         "shape:int[];",
-        "window_freq:float[];",
+        "ret:float[];",
         RDFT,
         nullptr,
         plugin
