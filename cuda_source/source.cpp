@@ -378,7 +378,6 @@ struct DFTTestData {
     int im2col_num_blocks;
     CUfunction col2im_kernel;
 
-    std::atomic<int> num_uninitialized_threads;
     std::unordered_map<std::thread::id, DFTTestThreadData> thread_data;
     std::shared_mutex thread_data_lock;
 };
@@ -428,35 +427,27 @@ static const VSFrame* VS_CC DFTTestGetFrame(
     DFTTestThreadData thread_data;
 
     auto thread_id = std::this_thread::get_id();
-    if (d->num_uninitialized_threads.load(std::memory_order_acquire) == 0) {
-        const auto& const_data = d->thread_data;
-        thread_data = const_data.at(thread_id);
-    } else {
-        bool initialized = true;
-
-        d->thread_data_lock.lock_shared();
-        try {
-            const auto& const_data = d->thread_data;
-            thread_data = const_data.at(thread_id);
-        } catch (const std::out_of_range&) {
-            initialized = false;
+    // VapourSynth may run this filter on threads it has not seen before
+    // (for example when a worker blocks on a synchronous frame request and the pool starts a replacement thread),
+    // so the set of threads is never final: always look up under the shared lock and register unknown threads.
+    bool initialized = false;
+    {
+        std::shared_lock _{d->thread_data_lock};
+        if (auto it = d->thread_data.find(thread_id); it != d->thread_data.end()) {
+            thread_data = it->second;
+            initialized = true;
         }
-        d->thread_data_lock.unlock_shared();
+    }
 
-        if (!initialized) {
-            auto padded_size =
-                ((2 * d->radius + 1) * calc_pad_size(vi->height, d->block_size, d->block_step) *
-                 calc_pad_size(vi->width, d->block_size, d->block_step) * vi->format.bytesPerSample);
+    if (!initialized) {
+        auto padded_size =
+            ((2 * d->radius + 1) * calc_pad_size(vi->height, d->block_size, d->block_step) *
+             calc_pad_size(vi->width, d->block_size, d->block_step) * vi->format.bytesPerSample);
 
-            checkError(cuMemHostAlloc((void**)&thread_data.h_padded, padded_size, 0));
+        checkError(cuMemHostAlloc((void**)&thread_data.h_padded, padded_size, 0));
 
-            {
-                std::lock_guard _{d->thread_data_lock};
-                d->thread_data.emplace(thread_id, thread_data);
-            }
-
-            d->num_uninitialized_threads.fetch_sub(1, std::memory_order_release);
-        }
+        std::lock_guard _{d->thread_data_lock};
+        d->thread_data.emplace(thread_id, thread_data);
     }
 
     std::vector<std::unique_ptr<const VSFrame, FrameFreer>> src_frames;
@@ -989,7 +980,6 @@ DFTTestCreate(const VSMap* in, VSMap* out, void* userData, VSCore* core, const V
 
     VSCoreInfo info;
     vsapi->getCoreInfo(core, &info);
-    d->num_uninitialized_threads.store(info.numThreads, std::memory_order_relaxed);
     d->thread_data.reserve(info.numThreads);
 
     VSFilterDependency deps[] = {{d->node, rpGeneral}};

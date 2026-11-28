@@ -204,7 +204,6 @@ DFTTestCreate(const VSMap* in, VSMap* out, void* userData, VSCore* core, const V
 
     VSCoreInfo info;
     vsapi->getCoreInfo(core, &info);
-    d->num_uninitialized_threads.store(info.numThreads, std::memory_order::relaxed);
     d->thread_data.reserve(info.numThreads);
 
     VSFilterDependency deps[] = {{d->node, rpGeneral}};

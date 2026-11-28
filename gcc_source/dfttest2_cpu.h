@@ -35,7 +35,6 @@ struct DFTTestData {
     float pmin;
     float pmax;
 
-    std::atomic<int> num_uninitialized_threads;
     std::unordered_map<std::thread::id, DFTTestThreadData> thread_data;
     std::shared_mutex thread_data_lock;
 };
